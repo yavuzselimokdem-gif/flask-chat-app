@@ -201,7 +201,7 @@
                             <span id="top-username" class="font-extrabold text-sm sm:text-base text-white">Oyuncu</span>
                             <span id="top-title" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">Çaylak Aday</span>
                         </div>
-                        <p id="top-rank-label" class="text-xs text-slate-300">Bronz • 0 RP • 0 XP</p>
+                        <p id="top-rank-label" class="text-xs text-slate-300">Bronz • 0 LP • 0 XP</p>
                     </div>
                 </div>
 
@@ -296,7 +296,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button id="mode-btn-5v5-ranked" type="button" onclick="selectMatchMode('5v5', true)" class="p-3.5 rounded-xl border text-left transition">
                         <p class="font-extrabold text-sm">5v5 Dereceli</p>
-                        <p class="text-xs text-slate-300 mt-0.5">21 Raund • Max +12 RP</p>
+                        <p class="text-xs text-slate-300 mt-0.5">21 Raund • Max +12 LP</p>
                     </button>
                     <button id="mode-btn-5v5-normal" type="button" onclick="selectMatchMode('5v5', false)" class="p-3.5 rounded-xl border text-left transition">
                         <p class="font-extrabold text-sm">5v5 Normal</p>
@@ -1246,6 +1246,7 @@
         }
 
         function getRankInfo(rp) {
+            if (rp < 100) return { tier: { ...RANK_TIERS[0], name: 'Rütbesiz' }, prevMax: 0, index: -1 };
             for (let i = 0; i < RANK_TIERS.length; i++) {
                 if (rp <= RANK_TIERS[i].maxRp) {
                     const prevMax = i === 0 ? 0 : RANK_TIERS[i - 1].maxRp;
@@ -1260,13 +1261,13 @@
         }
 
         function isTitleUnlocked(title) {
-            if (title.reqRp != null) return currentUser.rp >= title.reqRp;
+            if (title.reqRp != null) return currentUser.rp >= Math.max(100, title.reqRp);
             return (currentUser.ownedTitles || []).includes(title.id);
         }
 
         function getTitleRequirement(title) {
             if (title.reqRp != null) {
-                return title.reqRp === 0 ? 'Başlangıç' : `${getRankInfo(title.reqRp).tier.name} • ${title.reqRp.toLocaleString('tr-TR')} RP`;
+                return title.reqRp === 0 ? 'Başlangıç' : `${getRankInfo(title.reqRp).tier.name} • ${title.reqRp.toLocaleString('tr-TR')} LP`;
             }
             if (title.achievement) {
                 return (currentUser.ownedTitles || []).includes(title.id) ? 'Başarım Tamamlandı' : title.requirement;
@@ -1356,7 +1357,7 @@
             }
             document.getElementById('top-username').textContent = currentUser.username;
             document.getElementById('top-title').textContent = ti.name;
-            document.getElementById('top-rank-label').textContent = `${rk.tier.name} • ${currentUser.rp} RP • ${currentUser.xp} XP`;
+            document.getElementById('top-rank-label').textContent = `${rk.tier.name} • ${currentUser.rp} LP • ${currentUser.xp} XP`;
             document.getElementById('top-credits').textContent = `${currentUser.credits} Kredi`;
             document.getElementById('center-loadout-summary').textContent = `${w.name} • ${k.name} • ${o.name}`;
 
@@ -1736,14 +1737,14 @@
 
         function renderRankDrawer(container) {
             container.innerHTML = `
-                <p class="text-xs text-slate-300">Dereceli maçlarda kazanılan puana göre en fazla <span class="text-amber-300 font-bold">+12 RP</span> kazanabilirsin.</p>
+                <p class="text-xs text-slate-300">Dereceli maçlarda kazanılan puana göre en fazla <span class="text-amber-300 font-bold">+12 LP</span> kazanabilirsin.</p>
                 <div class="space-y-2">
                     ${RANK_TIERS.map(r => {
                         const reached = currentUser.rp >= r.maxRp;
                         return `
                             <div class="p-3 rounded-xl bg-slate-900/85 border ${reached ? 'border-emerald-400/50' : 'border-slate-800'} flex items-center justify-between">
                                 <span class="font-extrabold text-sm text-white">${r.name}</span>
-                                <span class="text-xs font-bold text-sky-300">Sınır: ${r.maxRp.toLocaleString('tr-TR')} RP</span>
+                                <span class="text-xs font-bold text-sky-300">Sınır: ${r.maxRp.toLocaleString('tr-TR')} LP</span>
                             </div>
                         `;
                     }).join('')}
@@ -1927,7 +1928,7 @@
             }
             const rank = document.createElement('p');
             rank.className = 'text-[11px] text-slate-300';
-            const rankText = `${getRankInfo(entry.rp).tier.name} • ${entry.rp} RP`;
+            const rankText = `${getRankInfo(entry.rp).tier.name} • ${entry.rp} LP`;
             rank.textContent = entry.title ? `${entry.title.name} • ${rankText}` : rankText;
             info.append(name, rank);
             card.append(avatar, info);
@@ -2073,13 +2074,13 @@
 
             const root = new THREE.Group();
             root.name = 'Pr0TeamTacticalSoldier';
-            const fabric = characterMaterial(0x17202b, 0.92, 0.02);
-            const plate = characterMaterial(0x3b4654, 0.52, 0.38);
+            const fabric = characterMaterial(0x1e3a8a, 0.92, 0.02);
+            const plate = characterMaterial(0x0b1220, 0.6, 0.2);
             const trim = characterMaterial(trimColor, 0.42, 0.5);
             const teamMat = characterMaterial(bodyColor, 0.4, 0.42, { emissive: bodyColor, emissiveIntensity: 0.08 });
             const dark = characterMaterial(0x0f172a, 0.68, 0.25);
             const skin = characterMaterial(0xb98262, 0.78, 0);
-            const glove = characterMaterial(0x111827, 0.86, 0.04);
+            const glove = characterMaterial(0x0b0b0b, 0.86, 0.04);
             const visorMat = characterMaterial(0x0f172a, 0.12, 0.72, { emissive: bodyColor, emissiveIntensity: 0.18 });
 
             addCharacterEllipsoid(root, fabric, [0, 1.48, 0], [0.43, 0.56, 0.25], 18);
@@ -2087,7 +2088,7 @@
             addCharacterMesh(root, characterRoundedBox(0.61, 0.34, 0.25, 0.045), fabric, [0, 1.13, 0.16]);
             addCharacterMesh(root, characterRoundedBox(0.64, 0.08, 0.29, 0.02), trim, [0, 1.03, 0.13]);
             addCharacterMesh(root, characterRoundedBox(0.15, 0.62, 0.07, 0.02), teamMat, [0, 1.53, 0.36]);
-            addCharacterMesh(root, characterRoundedBox(0.26, 0.1, 0.06, 0.015), trim, [0, 1.7, 0.37]);
+            addCharacterMesh(root, characterRoundedBox(0.26, 0.1, 0.06, 0.015), characterMaterial(0xfbbf24, 0.3, 0.7), [0, 1.7, 0.37]);
 
             for (const side of [-1, 1]) {
                 addCharacterMesh(root, characterRoundedBox(0.2, 0.24, 0.12, 0.025), plate, [side * 0.23, 1.18, 0.33]);
@@ -2107,9 +2108,9 @@
             addCharacterEllipsoid(root, dark, [0, 2.24, 0], [0.215, 0.255, 0.205], 20);
             addCharacterEllipsoid(root, skin, [0, 2.23, 0.145], [0.16, 0.17, 0.075], 18);
             addCharacterMesh(root, characterRoundedBox(0.29, 0.07, 0.06, 0.02), dark, [0, 2.19, 0.208]);
-            addCharacterMesh(root, characterRoundedBox(0.34, 0.105, 0.055, 0.025), visorMat, [0, 2.32, 0.2]);
-            addCharacterMesh(root, new THREE.SphereGeometry(0.265, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), plate, [0, 2.37, 0], [1, 0.82, 1]);
-            addCharacterMesh(root, new THREE.CylinderGeometry(0.274, 0.274, 0.045, 20), trim, [0, 2.365, 0], [1, 1, 0.92]);
+            addCharacterMesh(root, new THREE.CylinderGeometry(0.25, 0.27, 0.16, 20), plate, [0, 2.42, 0]);
+            addCharacterMesh(root, new THREE.CylinderGeometry(0.27, 0.27, 0.04, 20), characterMaterial(0xfbbf24, 0.3, 0.7), [0, 2.34, 0]);
+            addCharacterMesh(root, characterRoundedBox(0.44, 0.02, 0.2, 0.008), plate, [0, 2.34, 0.22]);
             addCharacterMesh(root, characterRoundedBox(0.1, 0.08, 0.035, 0.012), teamMat, [0, 2.43, 0.245]);
             for (const side of [-1, 1]) {
                 addCharacterMesh(root, new THREE.CylinderGeometry(0.075, 0.075, 0.06, 12), dark, [side * 0.235, 2.28, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
@@ -2145,8 +2146,8 @@
                 addCharacterLimb(leg, [0, 0, 0], knee.toArray(), 0.145, 0.115, fabric, 12);
                 addCharacterEllipsoid(leg, plate, knee.toArray(), [0.14, 0.14, 0.12], 12);
                 addCharacterLimb(leg, knee.toArray(), ankle.toArray(), 0.11, 0.085, fabric, 12);
-                addCharacterMesh(leg, characterRoundedBox(0.25, 0.16, 0.4, 0.045), dark, [side * 0.25, -0.895, 0.1]);
-                addCharacterMesh(leg, characterRoundedBox(0.21, 0.06, 0.24, 0.02), trim, [side * 0.25, -0.81, 0.08]);
+                addCharacterMesh(leg, characterRoundedBox(0.25, 0.16, 0.4, 0.045), dark, [side * 0.05, -0.895, 0.1], [1, 1, 1], [0, 0, 0]);
+                addCharacterMesh(leg, characterRoundedBox(0.21, 0.06, 0.24, 0.02), trim, [side * 0.05, -0.81, 0.08], [1, 1, 1], [0, 0, 0]);
                 root.add(leg);
                 legs.push(leg);
                 addCharacterMesh(root, characterRoundedBox(0.15, 0.2, 0.11, 0.025), plate, [side * 0.31, 0.91, 0.02], [1, 1, 1], [0, 0, side * 0.08]);
@@ -3293,7 +3294,7 @@ function buildArenaMap(modeType, mapId) {
                 const creditGain = 100 + matchState.kills * 50 + matchState.friendlyScore * 25 + (won ? 250 : 50);
                 currentUser.credits += creditGain;
 
-                // Dereceli RP: katılım ve performans ödülü, en fazla +12 RP
+                // Dereceli RP: katılım ve performans ödülü, en fazla +12 LP
                 let rpDelta = 0;
                 if (matchState.modeType === '5v5' && matchState.ranked) {
                     rpDelta = Math.min(12, (won ? 7 : 2) + Math.min(5, matchState.kills) + Math.min(2, matchState.headshots || 0));
@@ -3307,7 +3308,7 @@ function buildArenaMap(modeType, mapId) {
                     <p>• Maçta Alınan Leş: <b>${matchState.kills}</b></p>
                     <p>• Kazanılan XP: <b>+${totalXpGain} XP</b></p>
                     <p>• Kazanılan Kredi: <b>+${creditGain}</b></p>
-                    <p>• Kazanılan RP: <b>+${rpDelta} RP</b></p>
+                    <p>• Kazanılan RP: <b>+${rpDelta} LP</b></p>
                     <p>• Maç Doları (aktarılmadı): <b>$${matchState.dollars}</b></p>
                     <p>• Hesap Kredisi: <b>${currentUser.credits}</b></p>
                 `;
@@ -4296,7 +4297,7 @@ function buildArenaMap(modeType, mapId) {
       <p style="font-size:11px;letter-spacing:.15em;color:#f59e0b;font-weight:800;margin:0">GERÇEK KİŞİLERLE OYNA</p>
       <h3 style="font-size:20px;font-weight:900;margin:4px 0 10px">Seviyene yakın oyuncular</h3>
       <div style="padding:12px;border-radius:12px;background:#1e293b;font-size:13px;color:#cbd5e1;line-height:1.6">
-        Rütbe: <b style="color:#fff">${rank}</b> (${rp} RP)<br>
+        Rütbe: <b style="color:#fff">${rank}</b> (${rp} LP)<br>
         XP: <b style="color:#fff">${xp}</b><br>
         Eşleştirme bu rütbe ve XP'ye yakın oyuncuları arayacak.
       </div>
@@ -5016,7 +5017,7 @@ function buildArenaMap(modeType, mapId) {
         break;
       case 'room_started':
         room = m.room; renderAll();
-        showToast('Oda maça hazır. Çok oyunculu maç senkronizasyonu bir sonraki adımda.');
+        if (window.startRoomMatch) window.startRoomMatch(m.room);
         break;
       case 'info':
         showToast(m.msg);
@@ -5794,12 +5795,55 @@ function buildArenaMap(modeType, mapId) {
   }
 
   // Sağ alt köşede her zaman görünen "Yönetici" düğmesi
-  const openBtn = document.createElement('button');
-  openBtn.id = 'adm-open';
-  openBtn.textContent = '⚙ Yönetici Paneli';
-  openBtn.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;padding:8px 14px;border-radius:10px;background:#f0a500;color:#111;border:0;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)';
-  openBtn.onclick = open;
-  document.body.appendChild(openBtn);
+  // Yönetici düğmesi kaldırıldı
+})();
+</script>
+
+
+<script>
+/* ===== Düşman botlar: skin rengi tersine çevrilir, etrafı hafif kırmızı parlar ===== */
+(function () {
+  const prevCreateBot = window.createBot;
+  window.createBot = function (id, team, name, x, z) {
+    const bot = prevCreateBot(id, team, name, x, z);
+    if (team === 'enemy') {
+      bot.group.traverse(o => {
+        if (!o.isMesh || !o.material || !o.material.color || (o.userData && o.userData.pr0Glow)) return;
+        const c = o.material.color.clone();
+        o.material = o.material.clone();
+        o.material.color.setRGB(1 - c.r, 1 - c.g, 1 - c.b);
+        const glow = new THREE.Mesh(
+          o.geometry,
+          new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false })
+        );
+        glow.scale.multiplyScalar(1.06);
+        glow.userData.pr0Glow = true;
+        o.add(glow);
+      });
+    }
+    return bot;
+  };
+})();
+</script>
+
+
+<script>
+/* ===== Oda maçını başlat: oda ayarlarını uygula ve oyun ekranını aç ===== */
+(function () {
+  window.startRoomMatch = function (room) {
+    try {
+      const mine = room.members.find(x => currentUser && x.name === currentUser.username);
+      lobbyConfig.teamSize = room.settings.teamSize;
+      lobbyConfig.mapId = room.settings.mapId;
+      lobbyConfig.side = mine ? mine.side : 'human';
+      window.botDiff = { name: room.settings.diff || 'Orta', acc: 1, react: 1 };
+      showToast('Maç başlıyor...');
+      window.startMatchFromRoom();
+    } catch (e) {
+      console.error(e);
+      showToast('Maç açılamadı: ' + e.message);
+    }
+  };
 })();
 </script>
 
