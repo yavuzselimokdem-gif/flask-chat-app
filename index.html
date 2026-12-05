@@ -4957,6 +4957,8 @@ function buildArenaMap(modeType, mapId) {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let ws = null, cred = null, triedRegister = false, me = null;
+  window.pr0WsState = () => (ws ? ws.readyState : -1);
+  window.pr0Me = () => me;
   let friends = { friends: [], requests: [] };
   let room = null;
   let invites = [];
@@ -5843,6 +5845,51 @@ function buildArenaMap(modeType, mapId) {
       console.error(e);
       showToast('Maç açılamadı: ' + e.message);
     }
+  };
+})();
+</script>
+
+
+<script>
+/* ===== Gerçek kişilerle oyna: sabit yazı yerine gerçek bağlantı durumu ===== */
+(function () {
+  const $ = id => document.getElementById(id);
+  window.openOnlineQueue = function () {
+    const u = currentUser;
+    const rp = u ? u.rp : 0;
+    const xp = u ? Math.floor(u.xp) : 0;
+    const rank = getRankInfo(rp).tier.name;
+    const st = window.pr0WsState ? window.pr0WsState() : -1;
+    let statusText, statusColor;
+    if (!window.PR0_SERVER_URL) {
+      statusText = 'Sunucu adresi ayarlanmamış. index.html içindeki PR0_SERVER_URL değerini kontrol edin.';
+      statusColor = '#f87171';
+    } else if (u && u.guest) {
+      statusText = 'Misafir hesapla sunucuya bağlanılamaz. Hesapla giriş yapın.';
+      statusColor = '#fbbf24';
+    } else if (st === 1) {
+      statusText = 'Sunucuya bağlısın. Rastgele eşleştirme henüz yazılmadı; arkadaşlarınla oda kurabilirsin.';
+      statusColor = '#4ade80';
+    } else {
+      statusText = 'Sunucuya bağlı değilsin. Sunucu uyuyor olabilir; 30-60 saniye bekleyip sayfayı yenile.';
+      statusColor = '#fbbf24';
+    }
+    let w = document.getElementById('online-queue');
+    if (w) w.remove();
+    w = document.createElement('div');
+    w.id = 'online-queue';
+    w.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.85)';
+    w.innerHTML = `<div style="width:100%;max-width:440px;border-radius:16px;padding:22px;background:#0f172a;border:1px solid rgba(148,163,184,.25);color:#f8fafc;font-family:Inter,system-ui,sans-serif">
+      <p style="font-size:11px;letter-spacing:.15em;color:#f59e0b;font-weight:800;margin:0">GERÇEK KİŞİLERLE OYNA</p>
+      <h3 style="font-size:20px;font-weight:900;margin:4px 0 10px">Seviyene yakın oyuncular</h3>
+      <div style="padding:12px;border-radius:12px;background:#1e293b;font-size:13px;color:#cbd5e1;line-height:1.6">
+        Rütbe: <b style="color:#fff">${rank}</b> (${rp} LP)<br>XP: <b style="color:#fff">${xp}</b>
+      </div>
+      <p style="font-size:12px;color:${statusColor};margin:12px 0 0;line-height:1.5">${statusText}</p>
+      <button id="oq-close" style="width:100%;margin-top:14px;padding:11px;border-radius:12px;background:transparent;color:#94a3b8;border:1px solid #334155;font-weight:800;cursor:pointer">Kapat</button>
+    </div>`;
+    document.body.appendChild(w);
+    w.querySelector('#oq-close').onclick = () => w.remove();
   };
 })();
 </script>
