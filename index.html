@@ -1867,7 +1867,7 @@
         }
 
         function getMatchRoster() {
-            const n = Math.max(2, Math.min(5, lobbyConfig.teamSize || 5));
+            const n = Math.max(1, Math.min(5, lobbyConfig.teamSize || 5));
             const names = ['Kuzey', 'Atlas', 'Vega', 'Rüzgar', 'Kaya', 'Bora', 'Sarp', 'Demir', 'Efe'];
             const roster = [];
             if (currentUser) {
@@ -1946,7 +1946,7 @@
         function openRoomModal() {
             closeLobbyDrawer();
             lobbyConfig.side = 'human';
-            const n = Math.max(2, Math.min(5, lobbyConfig.teamSize || 5));
+            const n = Math.max(1, Math.min(5, lobbyConfig.teamSize || 5));
             document.getElementById('room-modal').classList.remove('hidden');
             document.getElementById('room-modal').classList.add('flex');
             document.getElementById('room-modal-title').textContent = `${n}v${n} Oda Hazırlığı — Oyuncular`;
@@ -2406,7 +2406,7 @@ function buildArenaMap(modeType, mapId) {
                 paused: false,
                 buyOpen: false,
                 modeType: '5v5',
-                teamSize: Math.max(2, Math.min(5, lobbyConfig.teamSize || 5)),
+                teamSize: Math.max(1, Math.min(5, lobbyConfig.teamSize || 5)),
                 ranked: lobbyConfig.ranked,
                 mapId: lobbyConfig.mapId,
                 side: lobbyConfig.side,
@@ -3995,7 +3995,7 @@ function buildArenaMap(modeType, mapId) {
 
   // Takım boyutuna göre bot sayısı: (n-1) dost bot, n rakip bot
   window.spawn5v5Bots = function () {
-    const n = Math.max(2, Math.min(5, lobbyConfig.teamSize || 5));
+    const n = Math.max(1, Math.min(5, lobbyConfig.teamSize || 5));
     const human = matchState.side === 'human';
     getMatchRoster().filter(entry => entry.id !== 'me').forEach(entry => {
       const i = Number(entry.id.split('_')[1]);
@@ -5966,6 +5966,89 @@ function buildArenaMap(modeType, mapId) {
         window.logoutCurrentUser();
         showToast('Hesap silindi.');
       }
+    });
+  };
+})();
+</script>
+
+
+<script>
+/* ===== Maçta üstte "Lobiden Çık" düğmesi ===== */
+(function () {
+  const btn = document.createElement('button');
+  btn.id = 'pr0-exit-match';
+  btn.textContent = 'Lobiden Çık';
+  btn.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:45;display:none;padding:8px 16px;border-radius:10px;background:rgba(15,23,42,.9);color:#fca5a5;border:1px solid #7f1d1d;font-weight:800;font-size:13px;cursor:pointer';
+  document.body.appendChild(btn);
+  btn.onclick = async () => {
+    if (window.pr0WsState && window.pr0WsState() === 1 && window.pr0Send) window.pr0Send({ t: 'leave' });
+    await exitMatchToLobby();
+  };
+  function tick() {
+    requestAnimationFrame(tick);
+    btn.style.display = matchState.active && !matchState.paused ? 'block' : 'none';
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+
+
+<script>
+/* ===== Giriş yedeği: yerel kayıt yoksa sunucudaki hesapla giriş yap ===== */
+(function () {
+  const origLogin = window.handleLogin;
+
+  // Sunucuda kullanıcı adı ve şifreyi doğrula (ayrı, geçici bağlantı)
+  function serverCheck(username, password) {
+    return new Promise(resolve => {
+      if (!window.PR0_SERVER_URL) return resolve(null);
+      let done = false;
+      let sock;
+      const finish = val => {
+        if (done) return;
+        done = true;
+        try { if (sock) sock.close(); } catch (_) {}
+        resolve(val);
+      };
+      try { sock = new WebSocket(window.PR0_SERVER_URL); } catch (_) { return finish(null); }
+      sock.onopen = () => sock.send(JSON.stringify({ t: 'login', username, password }));
+      sock.onmessage = e => {
+        let m;
+        try { m = JSON.parse(e.data); } catch (_) { return; }
+        if (m.t === 'auth_ok') finish(m.name);
+        else if (m.t === 'error') finish(null);
+      };
+      sock.onerror = () => finish(null);
+      setTimeout(() => finish(null), 10000);
+    });
+  }
+
+  window.handleLogin = function (e) {
+    const before = currentUser;
+    origLogin(e);
+    if (currentUser && currentUser !== before) return; // yerel giriş başarılı
+
+    const idEl = document.getElementById('login-identifier');
+    const pwEl = document.getElementById('login-password');
+    const id = idEl ? idEl.value.trim() : '';
+    const pw = pwEl ? pwEl.value : '';
+    if (!id || !pw) return;
+
+    serverCheck(id, pw).then(name => {
+      if (!name) return; // sunucuda da yok: hata mesajı zaten gösterildi
+      const key = name.toLowerCase();
+      let u = usersDb[key];
+      if (!u) {
+        u = createFreshUser(name, '', pw);
+        usersDb[key] = u;
+      }
+      u.password = pw;
+      saveUsersDb();
+      currentUser = u;
+      try { localStorage.setItem('pr0team_remembered', key); } catch (_) {}
+      if (pwEl) pwEl.value = '';
+      enterLobby();
+      showToast('Sunucudaki hesabınla giriş yapıldı.');
     });
   };
 })();
