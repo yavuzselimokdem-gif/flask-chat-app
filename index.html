@@ -4957,6 +4957,7 @@ function buildArenaMap(modeType, mapId) {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let ws = null, cred = null, triedRegister = false, me = null;
+  window.pr0Send = (m) => send(m);
   window.pr0WsState = () => (ws ? ws.readyState : -1);
   window.pr0Me = () => me;
   let friends = { friends: [], requests: [] };
@@ -5890,6 +5891,82 @@ function buildArenaMap(modeType, mapId) {
     </div>`;
     document.body.appendChild(w);
     w.querySelector('#oq-close').onclick = () => w.remove();
+  };
+})();
+</script>
+
+
+<script>
+/* ===== Profil: hesap bilgileri, şifre ve e-posta değiştirme, hesap silme ===== */
+(function () {
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const prevRender = window.renderProfileDrawer;
+
+  window.renderProfileDrawer = function (container) {
+    prevRender(container);
+    if (!currentUser || currentUser.guest) return;
+
+    const box = document.createElement('div');
+    box.className = 'mt-6 p-4 rounded-2xl bg-slate-900/80 border border-slate-800';
+    box.innerHTML = `
+      <p class="text-xs font-black uppercase tracking-wider text-sky-400 mb-3">Hesap Bilgileri</p>
+      <div class="text-sm text-slate-300 space-y-1 mb-3">
+        <div>Kullanıcı adı: <b class="text-white">${esc(currentUser.username)}</b></div>
+        <div>E-posta: <b class="text-white">${esc(currentUser.email || '-')}</b></div>
+      </div>
+      <div class="grid grid-cols-1 gap-2">
+        <button type="button" data-acc="pw" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm">Şifreyi Değiştir</button>
+        <button type="button" data-acc="mail" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm">E-postayı Değiştir</button>
+        <button type="button" data-acc="del" class="px-4 py-2 rounded-xl bg-red-900/60 hover:bg-red-800 text-white font-bold text-sm">Hesabı Sil</button>
+      </div>`;
+    container.appendChild(box);
+
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-acc]');
+      if (!b) return;
+      const key = currentUser.username.toLowerCase();
+
+      if (b.dataset.acc === 'pw') {
+        if (!(window.pr0WsState && window.pr0WsState() === 1)) { showToast('Önce sunucuya bağlanın.'); return; }
+        const oldPw = prompt('Mevcut şifreniz:');
+        if (oldPw === null) return;
+        if (oldPw !== currentUser.password) { showToast('Mevcut şifre hatalı.'); return; }
+        const newPw = prompt('Yeni şifre (en az 4 karakter):');
+        if (newPw === null) return;
+        if (newPw.length < 4) { showToast('Yeni şifre en az 4 karakter olmalı.'); return; }
+        window.pr0Send({ t: 'change_password', old: oldPw, new: newPw });
+        currentUser.password = newPw;
+        usersDb[key] = currentUser;
+        saveUsersDb();
+        showToast('Şifre değiştirildi.');
+        return;
+      }
+
+      if (b.dataset.acc === 'mail') {
+        const mail = prompt('Yeni e-posta adresi:', currentUser.email || '');
+        if (mail === null) return;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.trim())) { showToast('Geçerli bir e-posta girin.'); return; }
+        currentUser.email = mail.trim();
+        usersDb[key] = currentUser;
+        saveUsersDb();
+        renderProfileDrawer(container);
+        showToast('E-posta güncellendi.');
+        return;
+      }
+
+      if (b.dataset.acc === 'del') {
+        if (!confirm('Hesabın kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?')) return;
+        const pw = prompt('Onaylamak için şifrenizi yazın:');
+        if (pw === null) return;
+        if (pw !== currentUser.password) { showToast('Şifre hatalı.'); return; }
+        if (window.pr0WsState && window.pr0WsState() === 1) window.pr0Send({ t: 'delete_account', password: pw });
+        delete usersDb[key];
+        saveUsersDb();
+        try { localStorage.removeItem('pr0team_remembered'); } catch (_) {}
+        window.logoutCurrentUser();
+        showToast('Hesap silindi.');
+      }
+    });
   };
 })();
 </script>
