@@ -2390,7 +2390,14 @@ function buildArenaMap(modeType, mapId) {
         // =========================================================================
         // 6. MAÇ BAŞLATMA, BOT YAPAY ZEKÂSI, ÇATIŞMA & HUD
         // =========================================================================
+        let onlineRoom = null;
+        let onlinePeerName = null;
+        let onlinePeerBot = null;
+        let onlineStateTimer = 0;
+
         function startMatchFromRoom() {
+            onlinePeerName = null;
+            onlinePeerBot = null;
             window.pr0Audio.unlock();
             closeRoomModal();
             document.getElementById('lobby-screen').classList.add('hidden');
@@ -3088,6 +3095,17 @@ function buildArenaMap(modeType, mapId) {
             if (!bot.alive) return;
             const playerHit = !window.pr0Shooter;
             if (playerHit) window.pr0Audio.play('hit');
+
+            if (bot.isRemote && playerHit) {
+                // Gerçek rakip: hasarı sunucu üzerinden rakibin kendi canına uygula.
+                // Yerel bot.hp burada düşürülmez; rakibin gönderdiği 'state' ile güncellenir.
+                bot.pendingHeadshot = !!window.pr0Headshot;
+                if (window.pr0WsState && window.pr0WsState() === 1 && window.pr0Send) {
+                    window.pr0Send({ t: 'match_event', e: { type: 'hit', dmg: amount, headshot: bot.pendingHeadshot } });
+                }
+                return;
+            }
+
             bot.hp -= amount;
             if (bot.hp <= 0) {
                 bot.alive = false;
@@ -3103,6 +3121,29 @@ function buildArenaMap(modeType, mapId) {
                 checkRoundWinCondition();
                 updateHud();
             }
+        }
+
+        // Ağdan gelen bilgiyle gerçek rakip öldüğünde ödül ver ve raund kontrolünü tetikle
+        function finalizeRemoteKill(bot) {
+            if (!bot.alive) return;
+            bot.alive = false;
+            bot.hp = 0;
+            bot.group.visible = false;
+            window.pr0Audio.play('kill');
+            matchState.kills += 1;
+            matchState.dollars += 300;
+            matchState.matchXpEarned = Number((matchState.matchXpEarned + 0.5).toFixed(1));
+            showToast(`${bot.name} elendi! (+300 $, +0.5 XP)`);
+            if (bot.pendingHeadshot) {
+                bot.pendingHeadshot = false;
+                matchState.headshots = (matchState.headshots || 0) + 1;
+                matchState.matchXpEarned = Number((matchState.matchXpEarned + 1).toFixed(1));
+                if (window.pr0OnlineHeadshotStat) window.pr0OnlineHeadshotStat();
+                window.pr0Audio.play('headshot');
+                showToast(currentUser.username + ' headshot attı!', 2000);
+            }
+            checkRoundWinCondition();
+            updateHud();
         }
 
         function spawnTracer(start, end, color) {
@@ -3476,6 +3517,7 @@ function buildArenaMap(modeType, mapId) {
 
             bots.forEach(bot => {
                 if (!bot.alive) return;
+                if (bot.isRemote) return; // gerçek oyuncu: AI yerine ağ verisiyle güncellenir
 
                 // Yeni raunda geçildiyse botun durumunu sıfırla
                 if (bot.roundId !== matchState.round) {
@@ -5022,6 +5064,10 @@ function buildArenaMap(modeType, mapId) {
         room = m.room; renderAll();
         if (window.startRoomMatch) window.startRoomMatch(m.room);
         break;
+      case 'peer_state':
+      case 'peer_event':
+        if (window.pr0HandlePeerMessage) window.pr0HandlePeerMessage(m);
+        break;
       case 'info':
         showToast(m.msg);
         break;
@@ -5413,6 +5459,7 @@ function buildArenaMap(modeType, mapId) {
 
   const origDamageBot = window.damageBot;
   window.damageBot = function (bot, amount) {
+    if (bot.isRemote) { origDamageBot(bot, amount); return; }
     const killed = bot.alive && bot.hp - amount <= 0;
     const killer = window.pr0Shooter;
     const headshot = window.pr0Headshot && !killer && bot.alive;
@@ -5425,6 +5472,7 @@ function buildArenaMap(modeType, mapId) {
         matchState.roundHeadshots = (matchState.roundHeadshots || 0) + 1;
       }
       statOf('me', currentUser.username, 'friendly').hs++;
+      window.pr0OnlineHeadshotStat = () => statOf('me', currentUser.username, 'friendly').hs++;
     }
     origDamageBot(bot, amount);
     if (headshot && killed) {
@@ -5836,10 +5884,17 @@ function buildArenaMap(modeType, mapId) {
   window.startRoomMatch = function (room) {
     try {
       const mine = room.members.find(x => currentUser && x.name === currentUser.username);
+      const peer = room.members.find(x => currentUser && x.name !== currentUser.username);
       lobbyConfig.teamSize = room.settings.teamSize;
       lobbyConfig.mapId = room.settings.mapId;
       lobbyConfig.side = mine ? mine.side : 'human';
       window.botDiff = { name: room.settings.diff || 'Orta', acc: 1, react: 1 };
+
+      // 1v1'de karşı tarafı bot yerine gerçek oyuncu olarak işaretle
+      window.pr0OnlineOpponent = (room.mode === '1v1' && peer)
+        ? { name: peer.name, side: peer.side }
+        : null;
+
       showToast('Maç başlıyor...');
       window.startMatchFromRoom();
     } catch (e) {
@@ -6050,6 +6105,76 @@ function buildArenaMap(modeType, mapId) {
       enterLobby();
       showToast('Sunucudaki hesabınla giriş yapıldı.');
     });
+  };
+})();
+</script>
+
+
+<script>
+/* ===== 1v1 Online: rakip botu gerçek oyuncu verisiyle sürükle (Aşama 1: konum senkronizasyonu) ===== */
+(function () {
+  const prevSpawn = window.spawn5v5Bots;
+  window.spawn5v5Bots = function () {
+    prevSpawn();
+    onlinePeerBot = null;
+    onlinePeerName = null;
+    if (window.pr0OnlineOpponent && bots.length === 1) {
+      const bot = bots[0];
+      bot.isRemote = true;
+      bot.name = window.pr0OnlineOpponent.name;
+      onlinePeerBot = bot;
+      onlinePeerName = window.pr0OnlineOpponent.name;
+    }
+  };
+
+  // Kendi konumunu/olaylarını periyodik gönder
+  const prevUpdateBots = window.updateBots;
+  window.updateBots = function (dt) {
+    prevUpdateBots(dt);
+    if (!onlinePeerName || !matchState.active) return;
+    onlineStateTimer -= dt;
+    if (onlineStateTimer > 0) return;
+    onlineStateTimer = 0.08; // ~12 kez/saniye
+    if (window.pr0WsState && window.pr0WsState() === 1 && window.pr0Send) {
+      window.pr0Send({
+        t: 'state',
+        s: {
+          x: playerPos.x, y: playerPos.y, z: playerPos.z,
+          yaw: playerYaw, hp: matchState.hp, alive: matchState.hp > 0,
+          weaponId: matchState.weaponId
+        }
+      });
+    }
+  };
+
+  // Gelen rakip konumunu uzak bota uygula
+  const prevHandleOnline = window.pr0HandlePeerMessage;
+  window.pr0HandlePeerMessage = function (m) {
+    if (m.t === 'peer_state' && onlinePeerBot && m.from === onlinePeerName) {
+      const s = m.s;
+      if (onlinePeerBot.alive && !s.alive) {
+        if (window.finalizeRemoteKill) window.finalizeRemoteKill(onlinePeerBot);
+      } else {
+        onlinePeerBot.alive = !!s.alive;
+        onlinePeerBot.group.visible = s.alive;
+      }
+      onlinePeerBot.x = s.x;
+      onlinePeerBot.z = s.z;
+      onlinePeerBot.y = s.y;
+      onlinePeerBot.yaw = s.yaw;
+      onlinePeerBot.group.position.set(s.x, s.y, s.z);
+      onlinePeerBot.group.rotation.y = s.yaw;
+      if (s.weaponId && s.weaponId !== onlinePeerBot.lastWeaponId) {
+        onlinePeerBot.lastWeaponId = s.weaponId;
+        // İleride silah görünümünü de güncellemek için ayrılmış alan
+      }
+      return;
+    }
+    if (m.t === 'peer_event' && m.e && m.e.type === 'hit' && onlinePeerName && m.from === onlinePeerName) {
+      if (window.applyDamageToPlayer) window.applyDamageToPlayer(m.e.dmg || 0);
+      return;
+    }
+    if (prevHandleOnline) prevHandleOnline(m);
   };
 })();
 </script>
